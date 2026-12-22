@@ -23,6 +23,7 @@ import {
   analysisRangeAtom,
   historyModeAtom,
   ftmFsAtom,
+  availableShapersAtom,
 } from './atoms';
 import GcodePanel from './GcodePanel';
 import useOptimisers from './useOptimizers';
@@ -37,6 +38,7 @@ export default function ShaperSideBar() {
   const [historyMode, setHistoryMode] = useAtom(historyModeAtom);
   const [ftmFs, setFtmFs] = useAtom(ftmFsAtom);
   const [ftmFsText, setFtmFsText] = useState(String(ftmFs));
+  const availableShapers = useAtomValue(availableShapersAtom);
   const f0Range = shaperF0RangeHz(ftmFs);
   const { fEffHz } = computeMarlinShaperTaps(shaperParams, ftmFs);
   const vtolMin = shaperParams.type === '2hei' ? SHAPER_2HEI_MIN_VTOL : SHAPER_VTOL_RANGE[0];
@@ -463,7 +465,7 @@ export default function ShaperSideBar() {
         </ExplainTooltip>
 
         <div className="border-border grid w-full grid-cols-4 gap-1 rounded-md border p-1">
-          {SEARCH_TYPES.map((shaper) => {
+          {SEARCH_TYPES.filter((t) => availableShapers.includes(t)).map((shaper) => {
             const active = shaperParams.type === shaper;
             const style = { '--shaper-color': SHAPER_COLORS[shaper] } as CSSProperties;
             return (
