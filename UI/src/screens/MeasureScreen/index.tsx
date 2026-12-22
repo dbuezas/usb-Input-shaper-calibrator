@@ -19,6 +19,8 @@ import {
 } from './atoms';
 import { Slider } from '@/components/ui/slider';
 import { DEFAULT_SAMPLE_RATE } from '@/constants';
+import { createHostPort } from '@/host';
+import { hostAtom } from '@/screens/ShaperScreen/atoms';
 
 const DEFAULT_SIMULATION_SWEEP_S = 20;
 
@@ -50,7 +52,8 @@ const AtomValue = ({ atom }: { atom: Atom<string> }) => {
 
 export default function MeasureScreen() {
   const [isConnected, setIsConnected] = useState(false);
-  const [connectedKind, setConnectedKind] = useState<'usb' | 'simulation' | null>(null);
+  const [connectedKind, setConnectedKind] = useState<'usb' | 'host' | 'simulation' | null>(null);
+  const host = useAtomValue(hostAtom);
   const setAdxlData = useSetAtom(adxlDataAtom);
   const setFrequency = useSetAtom(frequencyAtom);
   const [sampleRate, setSampleRate] = useAtom(sampleRateAtom);
@@ -68,7 +71,7 @@ export default function MeasureScreen() {
     return () => void dataSource?.stop();
   }, [dataSource]);
 
-  const connect = async (kind: 'usb' | 'simulation') => {
+  const connect = async (kind: 'usb' | 'host' | 'simulation') => {
     if (kind === 'usb' && !('serial' in navigator)) {
       setStatus(
         'Web Serial is not available. Use Chrome, Edge or Opera (over HTTPS or localhost).'
@@ -83,7 +86,9 @@ export default function MeasureScreen() {
             sweepSeconds: simulationSweepSeconds,
             sampleRate: simulationSampleRate,
           })
-        : await navigator.serial.requestPort();
+        : kind === 'host'
+          ? createHostPort()
+          : await navigator.serial.requestPort();
     setSimulationPort(kind === 'simulation' ? (port as SimulationPort) : null);
     setConnectedKind(kind);
     const newDataSource = new SerialDataSource(
@@ -102,7 +107,6 @@ export default function MeasureScreen() {
     const success = await newDataSource.start();
     setIsConnected(success);
     if (!success) {
-      setStatus('Disconnected');
       setConnectedKind(null);
       setSimulationPort(null);
     }
@@ -309,6 +313,24 @@ export default function MeasureScreen() {
         <div className="mt-5 flex flex-col gap-3">
           {!isConnected ? (
             <>
+              {host?.accelerometer && (
+                <ExplainTooltip
+                  title={`Connect through ${host.name}`}
+                  accurate={
+                    <>
+                      Reads the accelerometer plugged into the computer that runs {host.name}. Works
+                      in any browser.
+                    </>
+                  }
+                  intuition={
+                    <>Use this when the accelerometer is not plugged into this computer.</>
+                  }
+                  side="right"
+                  sideOffset={8}
+                >
+                  <Button onClick={() => void connect('host')}>Connect through {host.name}</Button>
+                </ExplainTooltip>
+              )}
               <ExplainTooltip
                 title="Connect"
                 accurate={
@@ -460,7 +482,9 @@ export default function MeasureScreen() {
         <div className="text-muted-foreground mt-8 text-sm leading-relaxed">
           <p className="my-2">Make sure your device is connected and running the firmware.</p>
           <p className="my-2">
-            This app requires a browser that supports the Web Serial API (Chrome, Edge, Opera).
+            {host?.accelerometer
+              ? `Connect needs a browser with the Web Serial API (Chrome, Edge, Opera). Connect through ${host.name} works in any browser.`
+              : 'This app requires a browser that supports the Web Serial API (Chrome, Edge, Opera).'}
           </p>
         </div>
       </aside>

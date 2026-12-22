@@ -35,6 +35,8 @@ export type HostInfo = {
   shapers?: InputShaperType[];
   /** FTM_FS of the printer's firmware. */
   ftmFs?: number;
+  /** The host can pass on the data of an accelerometer. */
+  accelerometer?: boolean;
 };
 export const hostAtom = atom<HostInfo>();
 

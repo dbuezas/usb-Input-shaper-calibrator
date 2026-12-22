@@ -9,9 +9,16 @@
 //
 // `shapers` (host -> app) are `M493 C` codes. `results` has an entry per saved axis (x, y, z):
 //   { type: 'mzv', code: 8, fHz, zeta, vtol }   type as the app names it, code for `M493 C`
+//
+// If the host has an accelerometer (`accelerometer: true` in its reply):
+//   app -> host  { type: 'resonance-tester:accel-start' }            "Connect through <name>" button
+//   host -> app  { type: 'resonance-tester:accel-state', running, error }
+//   host -> app  { type: 'resonance-tester:accel-data', data }       Uint8Array, the bytes of the board
+//   app -> host  { type: 'resonance-tester:accel-stop' }
 import { useEffect } from 'react';
 import { useSetAtom } from 'jotai';
-import { FTM_FS_RANGE_HZ } from '@/constants';
+import { FTM_FS_RANGE_HZ, HOST_ACCELEROMETER_TIMEOUT_MS } from '@/constants';
+import type { SerialLikePort } from '@/screens/MeasureScreen/data-source';
 import { ftmFsAtom, hostAtom, type GcodeAxis, type HostInfo } from '@/screens/ShaperScreen/atoms';
 import {
   ALL_SHAPER_TYPES,
@@ -26,7 +33,7 @@ export type HostResults = Partial<Record<GcodeAxis, ShaperParams & { code: numbe
 /** Checks a message from the host. `shapers` has the codes of `M493 C`. */
 export const parseHostInfo = (data: unknown): HostInfo | undefined => {
   if (typeof data !== 'object' || data === null) return undefined;
-  const { type, name, shapers, ftmFs } = data as Record<string, unknown>;
+  const { type, name, shapers, ftmFs, accelerometer } = data as Record<string, unknown>;
   if (type !== 'resonance-tester:host' || typeof name !== 'string' || !name) return undefined;
   const known = Array.isArray(shapers)
     ? ALL_SHAPER_TYPES.filter((t) => shapers.includes(MARLIN_SHAPER_CODE[t]))
@@ -38,6 +45,7 @@ export const parseHostInfo = (data: unknown): HostInfo | undefined => {
       typeof ftmFs === 'number' && ftmFs >= FTM_FS_RANGE_HZ[0] && ftmFs <= FTM_FS_RANGE_HZ[1]
         ? ftmFs
         : undefined,
+    accelerometer: accelerometer === true,
   };
 };
 
@@ -72,4 +80,60 @@ export const sendResultsToHost = (saved: Partial<Record<GcodeAxis, ShaperParams>
   );
   opener.postMessage({ type: 'resonance-tester:results', results }, '*');
   return true;
+};
+
+/** The accelerometer of the host, as a serial port. */
+export const createHostPort = (): SerialLikePort => {
+  const opener = getOpener();
+  let onMessage: ((e: MessageEvent<unknown>) => void) | undefined;
+  let controller: ReadableStreamDefaultController<Uint8Array>;
+  let isOpen = false;
+  const stopListening = () => {
+    if (onMessage) window.removeEventListener('message', onMessage);
+    onMessage = undefined;
+  };
+  const readable = new ReadableStream<Uint8Array>({
+    start: (c) => void (controller = c),
+    cancel: stopListening, // data can still arrive before close() is called
+  });
+
+  const close = () => {
+    // Called again when the next connection replaces this one, and must not stop that one
+    if (isOpen) opener?.postMessage({ type: 'resonance-tester:accel-stop' }, '*');
+    isOpen = false;
+    stopListening();
+    return Promise.resolve();
+  };
+
+  const open = () =>
+    new Promise<void>((resolve, reject) => {
+      if (!opener || opener.closed) {
+        reject(new Error('The window that opened this app was closed'));
+        return;
+      }
+      const fail = (message: string) => {
+        clearTimeout(timer);
+        void close();
+        reject(new Error(message)); // no effect once open
+        controller.error(new Error(message));
+      };
+      const timer = setTimeout(() => fail('No answer'), HOST_ACCELEROMETER_TIMEOUT_MS);
+      onMessage = (e) => {
+        if (e.source !== opener || typeof e.data !== 'object' || e.data === null) return;
+        const { type, running, error, data } = e.data as Record<string, unknown>;
+        if (type === 'resonance-tester:accel-data' && data instanceof Uint8Array) {
+          controller.enqueue(data);
+        } else if (type === 'resonance-tester:accel-state') {
+          if (running === true) {
+            clearTimeout(timer);
+            resolve();
+          } else fail(typeof error === 'string' && error ? error : 'The accelerometer stopped');
+        }
+      };
+      window.addEventListener('message', onMessage);
+      isOpen = true;
+      opener.postMessage({ type: 'resonance-tester:accel-start' }, '*');
+    });
+
+  return { readable, open, close };
 };

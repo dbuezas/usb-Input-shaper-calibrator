@@ -72,7 +72,7 @@ export class SerialDataSource implements DataSource {
           }
         } catch (error) {
           console.error('Read error:', error);
-          this.onStatus('Read error');
+          this.onStatus(error instanceof Error ? error.message : 'Read error');
         } finally {
           this.reader?.releaseLock();
         }
@@ -82,7 +82,7 @@ export class SerialDataSource implements DataSource {
       return true;
     } catch (error) {
       console.error('Connection error:', error);
-      this.onStatus('Connection failed');
+      this.onStatus(error instanceof Error ? error.message : 'Connection failed');
       return false;
     }
   }

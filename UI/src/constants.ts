@@ -8,6 +8,9 @@ export const REPO_URL = 'https://github.com/dbuezas/usb-Input-shaper-calibrator'
 // Used by `src/data-source.ts` when opening the serial port.
 export const SERIAL_BAUD_RATE = 230400;
 
+// How long an accelerometer on the host that opened this app gets to answer (`src/host.ts`).
+export const HOST_ACCELEROMETER_TIMEOUT_MS = 10_000;
+
 // Bytes per chunk forwarded to the worker:
 // - `src/data-source.ts` accumulates raw bytes into `BATCH_SIZE` chunks before posting
 //   `{ type: 'rawData', data }` to `src/serial-worker.ts`.
