@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
 import { Button } from '@/components/ui/button';
 import { measureAxisAtom } from '../MeasureScreen/atoms';
-import { axisShaperResultsAtom, ftmFsAtom, selectedShaperParamsAtom } from './atoms';
+import { sendResultsToHost } from '@/host';
+import { axisShaperResultsAtom, ftmFsAtom, hostAtom, selectedShaperParamsAtom } from './atoms';
 import { buildGcode } from './gcode';
 import { computeMarlinShaperTaps } from './input-shaper';
 
@@ -15,6 +16,8 @@ export default function GcodePanel() {
   const ftmFs = useAtomValue(ftmFsAtom);
   const [saveToEeprom, setSaveToEeprom] = useState(false);
   const [copied, setCopied] = useState(false);
+  const host = useAtomValue(hostAtom);
+  const [sent, setSent] = useState<string>();
 
   const gcode = buildGcode(results, { saveToEeprom });
   const firstAxisWithResult = AXES.find((axis) => results[axis]);
@@ -66,6 +69,24 @@ export default function GcodePanel() {
       })}
       {firstAxisWithResult && (
         <>
+          {host && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setSent(
+                    sendResultsToHost(results)
+                      ? `Sent. Go back to ${host.name} to check and apply it.`
+                      : `The ${host.name} window was closed. Open this app from there again.`
+                  )
+                }
+              >
+                Send to {host.name}
+              </Button>
+              {sent && <div className="text-muted-foreground text-xs">{sent}</div>}
+            </>
+          )}
           <label className="text-muted-foreground flex items-center gap-2 text-xs">
             <input
               type="checkbox"

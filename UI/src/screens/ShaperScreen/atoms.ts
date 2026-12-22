@@ -2,7 +2,9 @@ import { atom, type Getter } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import { DEFAULT_FTM_FS_HZ, DEFAULT_PRINT_ACCEL, FREQUENCY_SLIDER_RANGE_HZ } from '@/constants';
 import {
+  ALL_SHAPER_TYPES,
   computeShaperResponse,
+  type InputShaperType,
   type CorneringSettings,
   type ShaperParams,
   computeMarlinShaperTaps,
@@ -18,6 +20,21 @@ import { rankShapers, type Priority } from './simple-shaper';
 
 /** Marlin FTM_FS (trajectory sample rate, Hz) of the user's firmware build. */
 export const ftmFsAtom = atom(DEFAULT_FTM_FS_HZ);
+
+/** The page that opened this app to get the shapers (see `src/host.ts`), if any. */
+export type HostInfo = {
+  /** Shown on the "Send to ..." button. */
+  name: string;
+  /** Shapers in the printer's firmware. Undefined: not known, so all are offered. */
+  shapers?: InputShaperType[];
+  /** FTM_FS of the printer's firmware. */
+  ftmFs?: number;
+};
+export const hostAtom = atom<HostInfo>();
+
+export const availableShapersAtom = atom<readonly InputShaperType[]>(
+  (get) => get(hostAtom)?.shapers ?? ALL_SHAPER_TYPES
+);
 
 /** Picked shaper per printer axis, kept for the combined G-code output. */
 export type GcodeAxis = 'x' | 'y' | 'z';
@@ -112,6 +129,7 @@ export const simpleRankingAtom = atom((get) =>
     get(spectrogramMaxHoldAtom),
     get(priorityAtom),
     get(corneringSettingsAtom),
-    get(ftmFsAtom)
+    get(ftmFsAtom),
+    get(availableShapersAtom)
   )
 );

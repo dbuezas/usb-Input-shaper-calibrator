@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/stepper';
 import { Check, LoaderCircleIcon } from 'lucide-react';
 import { REPO_URL } from '@/constants';
+import { useHost } from '@/host';
 
 type Screen = 'install' | 'measure' | 'shaper';
 
@@ -42,6 +43,7 @@ const stepFromScreen = (screen: Screen): number => {
 function App() {
   const [screen, setScreen] = useState<Screen>('install');
   const currentStep = stepFromScreen(screen);
+  useHost();
 
   return (
     <div className="bg-background flex h-screen flex-col">
