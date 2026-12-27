@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { WEB_WORKER_THREADS } from '@/constants';
-import { ALL_SHAPER_TYPES } from './input-shaper';
 import ShaperOptimiserWorker from './shaper-optimiser.worker?worker';
 import { spectrogramMaxHoldAtom } from '../MeasureScreen/atoms';
 import type {
@@ -16,6 +15,7 @@ import {
   corneringSettingsAtom,
   historyModeAtom,
   ftmFsAtom,
+  availableShapersAtom,
 } from './atoms';
 
 const computeBestByType = (results: readonly OptimisationResult[]) => {
@@ -39,6 +39,7 @@ export default function useOptimisers() {
   const corneringSettings = useAtomValue(corneringSettingsAtom);
   const historyMode = useAtomValue(historyModeAtom);
   const ftmFs = useAtomValue(ftmFsAtom);
+  const availableShapers = useAtomValue(availableShapersAtom);
 
   const maxHoldSpectrum = useAtomValue(spectrogramMaxHoldAtom);
   const scoreRangeHz = useAtomValue(analysisRangeAtom);
@@ -51,8 +52,8 @@ export default function useOptimisers() {
   const setOptimisationHistory = useSetAtom(optimisationHistoryAtom);
   const workersRef = useRef<Set<Worker>>(new Set());
 
-  const workerCount = Math.min(WEB_WORKER_THREADS, ALL_SHAPER_TYPES.length);
-  const typeChunks = chunkRoundRobin(ALL_SHAPER_TYPES, workerCount);
+  const workerCount = Math.min(WEB_WORKER_THREADS, availableShapers.length);
+  const typeChunks = chunkRoundRobin(availableShapers, workerCount);
   const stop = () => {
     for (const w of workersRef.current) {
       w.terminate();

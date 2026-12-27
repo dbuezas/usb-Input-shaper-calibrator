@@ -116,13 +116,14 @@ export const rankShapers = (
   magnitudes: Float32Array,
   priority: Priority,
   cornering: CorneringSettings,
-  ftmFs: number
+  ftmFs: number,
+  types: readonly InputShaperType[] = ALL_SHAPER_TYPES
 ): SimpleCandidate[] => {
   const { maxRinging, drift } = PRIORITIES[priority];
   const { freqsHz, psd } = spectrumInRange(magnitudes);
   if (!psd.length || Math.max(...psd) <= 0) return [];
 
-  const best = ALL_SHAPER_TYPES.map((type) => {
+  const best = types.map((type) => {
     const all = candidatesForType(type, ftmFs).map(({ params, taps }): SimpleCandidate => {
       const ringing = ringingLeft(freqsHz, psd, taps, drift);
       return {

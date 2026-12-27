@@ -1,8 +1,16 @@
 import { atom, type Getter } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import { DEFAULT_FTM_FS_HZ, DEFAULT_PRINT_ACCEL, FREQUENCY_SLIDER_RANGE_HZ } from '@/constants';
 import {
+  DEFAULT_FTM_FS_HZ,
+  DEFAULT_PRINT_ACCEL,
+  FREQUENCY_SLIDER_RANGE_HZ,
+  SHAPER_2HEI_MIN_VTOL,
+  shaperF0RangeHz,
+} from '@/constants';
+import {
+  ALL_SHAPER_TYPES,
   computeShaperResponse,
+  type InputShaperType,
   type CorneringSettings,
   type ShaperParams,
   computeMarlinShaperTaps,
@@ -19,17 +27,72 @@ import { rankShapers, type Priority } from './simple-shaper';
 /** Marlin FTM_FS (trajectory sample rate, Hz) of the user's firmware build. */
 export const ftmFsAtom = atom(DEFAULT_FTM_FS_HZ);
 
+/** The page that opened this app to get the shapers (see `src/host.ts`), if any. */
+export type HostInfo = {
+  /** Shown on the "Send to ..." button. */
+  name: string;
+  /** Shapers in the printer's firmware. Undefined: not known, so all are offered. */
+  shapers?: InputShaperType[];
+  /** FTM_FS of the printer's firmware. */
+  ftmFs?: number;
+};
+export const hostAtom = atom<HostInfo>();
+
+export const availableShapersAtom = atom<readonly InputShaperType[]>(
+  (get) => get(hostAtom)?.shapers ?? ALL_SHAPER_TYPES
+);
+
 /** Picked shaper per printer axis, kept for the combined G-code output. */
 export type GcodeAxis = 'x' | 'y' | 'z';
 export const axisShaperResultsAtom = atom<Partial<Record<GcodeAxis, ShaperParams>>>({});
 
 export const shaperPreviewParamsAtom = atom<ShaperParams>();
-export const selectedShaperParamsAtom = atom<ShaperParams>({
+/** What the user picked last. Read it through `selectedShaperParamsAtom`, which keeps it valid. */
+const pickedShaperParamsAtom = atom<ShaperParams>({
   type: 'zv',
   fHz: 55,
   zeta: 0.1,
   vtol: 0.1,
 });
+
+/** Used when the picked type is not in the firmware: the simplest one it has. */
+const FALLBACK_ORDER: readonly InputShaperType[] = [
+  'zv',
+  'mzv',
+  'zvd',
+  'ei',
+  'zvdd',
+  '2hei',
+  'zvddd',
+  '3hei',
+];
+
+/** Makes a shaper valid for the firmware: a type it has, f0 within 20 Hz … FTM_FS/2 (Marlin
+ * rejects M493 A outside it), and the minimum vtol of 2HEI. Returns `params` if already valid. */
+export const validShaperParams = (
+  params: ShaperParams,
+  available: readonly InputShaperType[],
+  ftmFs: number
+): ShaperParams => {
+  const type = available.includes(params.type)
+    ? params.type
+    : (FALLBACK_ORDER.find((t) => available.includes(t)) ?? params.type);
+  const [fMin, fMax] = shaperF0RangeHz(ftmFs);
+  const fHz = Math.min(fMax, Math.max(fMin, params.fHz));
+  const vtol = type === '2hei' ? Math.max(SHAPER_2HEI_MIN_VTOL, params.vtol) : params.vtol;
+  return type === params.type && fHz === params.fHz && vtol === params.vtol
+    ? params
+    : { ...params, type, fHz, vtol };
+};
+
+const readSelected = (get: Getter) =>
+  validShaperParams(get(pickedShaperParamsAtom), get(availableShapersAtom), get(ftmFsAtom));
+
+export const selectedShaperParamsAtom = atom(
+  readSelected,
+  (get, set, value: ShaperParams | ((old: ShaperParams) => ShaperParams)) =>
+    set(pickedShaperParamsAtom, typeof value === 'function' ? value(readSelected(get)) : value)
+);
 
 export const shaperParamsAtom = atom(
   (get) => get(shaperPreviewParamsAtom) ?? get(selectedShaperParamsAtom),
@@ -112,6 +175,7 @@ export const simpleRankingAtom = atom((get) =>
     get(spectrogramMaxHoldAtom),
     get(priorityAtom),
     get(corneringSettingsAtom),
-    get(ftmFsAtom)
+    get(ftmFsAtom),
+    get(availableShapersAtom)
   )
 );

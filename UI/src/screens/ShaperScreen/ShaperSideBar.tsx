@@ -23,6 +23,7 @@ import {
   analysisRangeAtom,
   historyModeAtom,
   ftmFsAtom,
+  availableShapersAtom,
 } from './atoms';
 import GcodePanel from './GcodePanel';
 import useOptimisers from './useOptimizers';
@@ -36,7 +37,10 @@ export default function ShaperSideBar() {
   const [corneringSettings, setCorneringSettings] = useAtom(corneringSettingsAtom);
   const [historyMode, setHistoryMode] = useAtom(historyModeAtom);
   const [ftmFs, setFtmFs] = useAtom(ftmFsAtom);
-  const [ftmFsText, setFtmFsText] = useState(String(ftmFs));
+  // Text being typed, kept only while it belongs to the current FTM_FS (the host can change it).
+  const [ftmFsEdit, setFtmFsEdit] = useState<{ text: string; fs: number }>();
+  const ftmFsText = ftmFsEdit?.fs === ftmFs ? ftmFsEdit.text : String(ftmFs);
+  const availableShapers = useAtomValue(availableShapersAtom);
   const f0Range = shaperF0RangeHz(ftmFs);
   const { fEffHz } = computeMarlinShaperTaps(shaperParams, ftmFs);
   const vtolMin = shaperParams.type === '2hei' ? SHAPER_2HEI_MIN_VTOL : SHAPER_VTOL_RANGE[0];
@@ -463,7 +467,7 @@ export default function ShaperSideBar() {
         </ExplainTooltip>
 
         <div className="border-border grid w-full grid-cols-4 gap-1 rounded-md border p-1">
-          {SEARCH_TYPES.map((shaper) => {
+          {SEARCH_TYPES.filter((t) => availableShapers.includes(t)).map((shaper) => {
             const active = shaperParams.type === shaper;
             const style = { '--shaper-color': SHAPER_COLORS[shaper] } as CSSProperties;
             return (
@@ -484,9 +488,6 @@ export default function ShaperSideBar() {
                     ...old,
                     type: shaper,
                     ...(bestByType[shaper]?.params ?? {}),
-                    ...(shaper === '2hei' && old.vtol < SHAPER_2HEI_MIN_VTOL
-                      ? { vtol: SHAPER_2HEI_MIN_VTOL }
-                      : {}),
                   }));
                 }}
               >
@@ -574,13 +575,11 @@ export default function ShaperSideBar() {
             step={100}
             value={ftmFsText}
             onChange={(e) => {
-              setFtmFsText(e.target.value);
               const fs = Number(e.target.value);
-              if (!(fs >= FTM_FS_RANGE_HZ[0] && fs <= FTM_FS_RANGE_HZ[1])) return;
-              setFtmFs(fs);
-              // Keep f0 within 20 Hz … FTM_FS/2 (Marlin rejects M493 A outside it).
-              const [fMin, fMax] = shaperF0RangeHz(fs);
-              setShaperParams((old) => ({ ...old, fHz: Math.min(fMax, Math.max(fMin, old.fHz)) }));
+              const valid = fs >= FTM_FS_RANGE_HZ[0] && fs <= FTM_FS_RANGE_HZ[1];
+              setFtmFsEdit({ text: e.target.value, fs: valid ? fs : ftmFs });
+              // f0 follows by itself (selectedShaperParamsAtom keeps it within FTM_FS/2).
+              if (valid) setFtmFs(fs);
             }}
             className="bg-muted w-full rounded-md p-1 text-sm"
           />
