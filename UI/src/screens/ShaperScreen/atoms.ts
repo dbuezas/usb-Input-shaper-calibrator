@@ -1,6 +1,12 @@
 import { atom, type Getter } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import { DEFAULT_FTM_FS_HZ, DEFAULT_PRINT_ACCEL, FREQUENCY_SLIDER_RANGE_HZ } from '@/constants';
+import {
+  DEFAULT_FTM_FS_HZ,
+  DEFAULT_PRINT_ACCEL,
+  FREQUENCY_SLIDER_RANGE_HZ,
+  SHAPER_2HEI_MIN_VTOL,
+  shaperF0RangeHz,
+} from '@/constants';
 import {
   ALL_SHAPER_TYPES,
   computeShaperResponse,
@@ -41,12 +47,52 @@ export type GcodeAxis = 'x' | 'y' | 'z';
 export const axisShaperResultsAtom = atom<Partial<Record<GcodeAxis, ShaperParams>>>({});
 
 export const shaperPreviewParamsAtom = atom<ShaperParams>();
-export const selectedShaperParamsAtom = atom<ShaperParams>({
+/** What the user picked last. Read it through `selectedShaperParamsAtom`, which keeps it valid. */
+const pickedShaperParamsAtom = atom<ShaperParams>({
   type: 'zv',
   fHz: 55,
   zeta: 0.1,
   vtol: 0.1,
 });
+
+/** Used when the picked type is not in the firmware: the simplest one it has. */
+const FALLBACK_ORDER: readonly InputShaperType[] = [
+  'zv',
+  'mzv',
+  'zvd',
+  'ei',
+  'zvdd',
+  '2hei',
+  'zvddd',
+  '3hei',
+];
+
+/** Makes a shaper valid for the firmware: a type it has, f0 within 20 Hz … FTM_FS/2 (Marlin
+ * rejects M493 A outside it), and the minimum vtol of 2HEI. Returns `params` if already valid. */
+export const validShaperParams = (
+  params: ShaperParams,
+  available: readonly InputShaperType[],
+  ftmFs: number
+): ShaperParams => {
+  const type = available.includes(params.type)
+    ? params.type
+    : (FALLBACK_ORDER.find((t) => available.includes(t)) ?? params.type);
+  const [fMin, fMax] = shaperF0RangeHz(ftmFs);
+  const fHz = Math.min(fMax, Math.max(fMin, params.fHz));
+  const vtol = type === '2hei' ? Math.max(SHAPER_2HEI_MIN_VTOL, params.vtol) : params.vtol;
+  return type === params.type && fHz === params.fHz && vtol === params.vtol
+    ? params
+    : { ...params, type, fHz, vtol };
+};
+
+const readSelected = (get: Getter) =>
+  validShaperParams(get(pickedShaperParamsAtom), get(availableShapersAtom), get(ftmFsAtom));
+
+export const selectedShaperParamsAtom = atom(
+  readSelected,
+  (get, set, value: ShaperParams | ((old: ShaperParams) => ShaperParams)) =>
+    set(pickedShaperParamsAtom, typeof value === 'function' ? value(readSelected(get)) : value)
+);
 
 export const shaperParamsAtom = atom(
   (get) => get(shaperPreviewParamsAtom) ?? get(selectedShaperParamsAtom),

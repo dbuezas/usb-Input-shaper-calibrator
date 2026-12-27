@@ -43,7 +43,12 @@ test('a page that opened the app sets the shapers and gets the results', async (
     .poll(() => page.evaluate(() => (window as unknown as { received: object[] }).received.at(-1)))
     .toMatchObject({
       type: 'resonance-tester:results',
-      results: { x: { type: expect.stringMatching(/^m?zv$/) as unknown } },
+      results: {
+        x: {
+          type: expect.stringMatching(/^m?zv$/) as unknown,
+          code: expect.any(Number) as unknown,
+        },
+      },
     });
 });
 

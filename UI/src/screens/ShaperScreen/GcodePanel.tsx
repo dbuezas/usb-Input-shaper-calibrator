@@ -17,7 +17,8 @@ export default function GcodePanel() {
   const [saveToEeprom, setSaveToEeprom] = useState(false);
   const [copied, setCopied] = useState(false);
   const host = useAtomValue(hostAtom);
-  const [sent, setSent] = useState<string>();
+  // The note is about the results that were sent: it goes away when they change.
+  const [sent, setSent] = useState<{ results: typeof results; note: string }>();
 
   const gcode = buildGcode(results, { saveToEeprom });
   const firstAxisWithResult = AXES.find((axis) => results[axis]);
@@ -75,16 +76,19 @@ export default function GcodePanel() {
                 type="button"
                 size="sm"
                 onClick={() =>
-                  setSent(
-                    sendResultsToHost(results)
+                  setSent({
+                    results,
+                    note: sendResultsToHost(results)
                       ? `Sent. Go back to ${host.name} to check and apply it.`
-                      : `The ${host.name} window was closed. Open this app from there again.`
-                  )
+                      : `The ${host.name} window was closed. Open this app from there again.`,
+                  })
                 }
               >
                 Send to {host.name}
               </Button>
-              {sent && <div className="text-muted-foreground text-xs">{sent}</div>}
+              {sent?.results === results && (
+                <div className="text-muted-foreground text-xs">{sent.note}</div>
+              )}
             </>
           )}
           <label className="text-muted-foreground flex items-center gap-2 text-xs">

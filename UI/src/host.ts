@@ -6,6 +6,9 @@
 //   app -> host  { type: 'resonance-tester:ready' }                  on load
 //   host -> app  { type: 'resonance-tester:host', name, ... }        reply; may be sent again
 //   app -> host  { type: 'resonance-tester:results', results }       "Send to <name>" button
+//
+// `shapers` (host -> app) are `M493 C` codes. `results` has an entry per saved axis (x, y, z):
+//   { type: 'mzv', code: 8, fHz, zeta, vtol }   type as the app names it, code for `M493 C`
 import { useEffect } from 'react';
 import { useSetAtom } from 'jotai';
 import { FTM_FS_RANGE_HZ } from '@/constants';
@@ -18,7 +21,7 @@ import {
 
 const MAX_NAME_LENGTH = 40;
 
-export type HostResults = Partial<Record<GcodeAxis, ShaperParams>>;
+export type HostResults = Partial<Record<GcodeAxis, ShaperParams & { code: number }>>;
 
 /** Checks a message from the host. `shapers` has the codes of `M493 C`. */
 export const parseHostInfo = (data: unknown): HostInfo | undefined => {
@@ -61,9 +64,12 @@ export const useHost = () => {
 };
 
 /** Returns false if the window of the host was closed. */
-export const sendResultsToHost = (results: HostResults) => {
+export const sendResultsToHost = (saved: Partial<Record<GcodeAxis, ShaperParams>>) => {
   const opener = getOpener();
   if (!opener || opener.closed) return false;
+  const results: HostResults = Object.fromEntries(
+    Object.entries(saved).map(([axis, p]) => [axis, { ...p, code: MARLIN_SHAPER_CODE[p.type] }])
+  );
   opener.postMessage({ type: 'resonance-tester:results', results }, '*');
   return true;
 };
