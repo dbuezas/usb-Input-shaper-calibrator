@@ -66,8 +66,8 @@ export type SimpleCandidate = {
 export type RingingOptions = {
   /** Evenly spaced factors from 1 − drift to 1 + drift; 3 is −drift, 0, +drift. */
   driftPoints?: number;
-  /** See `estimateShaperVals`. */
-  endT?: number;
+  /** See `estimateShaperVals`. 'centroid': the taps' centroid. */
+  endT?: number | 'centroid';
   dampingRatios?: readonly number[];
 };
 
@@ -79,6 +79,10 @@ export const ringingLeft = (
   drift: number,
   { driftPoints = 3, endT, dampingRatios = TEST_DAMPING_RATIOS }: RingingOptions = {}
 ) => {
+  const end =
+    endT === 'centroid'
+      ? taps.a.reduce((s, a, i) => s + a * taps.t[i], 0) / taps.a.reduce((s, a) => s + a, 0)
+      : endT;
   const threshold = Math.max(...psd) / SHAPER_VIBRATION_REDUCTION;
   let allSum = 0;
   for (const p of psd) allSum += Math.max(p - threshold, 0);
@@ -88,7 +92,7 @@ export const ringingLeft = (
     const d = driftPoints > 1 ? 1 - drift + (2 * drift * k) / (driftPoints - 1) : 1;
     const shifted = freqsHz.map((f) => f * d);
     for (const dr of dampingRatios) {
-      const vals = estimateShaperVals(taps.a, taps.t, dr, shifted, endT);
+      const vals = estimateShaperVals(taps.a, taps.t, dr, shifted, end);
       let remaining = 0;
       for (let i = 0; i < psd.length; i++) remaining += Math.max(vals[i] * psd[i] - threshold, 0);
       worst = Math.max(worst, remaining / allSum);

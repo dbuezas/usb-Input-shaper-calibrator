@@ -94,10 +94,12 @@ export const TEST_DAMPING_RATIOS = [0.075, 0.1, 0.15] as const;
 export const SHAPER_VIBRATION_REDUCTION = 20;
 
 /**
- * Vibration left by the shaper at each frequency, as a fraction of an unshaped move. Like Klipper,
- * it is measured at the last tap (`endT` defaults to it), so the natural decay during the shaper
- * counts as reduction. Pass the same `endT` (0: at the first tap) to compare shapers of any length
- * at the same instant: with the default, a zero-gain tap at the end would "reduce" the vibration.
+ * Vibration left by the shaper at each frequency, as a fraction of an unshaped move, measured
+ * `endT` after the first tap. Klipper measures at the last tap (the default), which counts the
+ * natural decay during the shaper as reduction: a zero-gain tap at the end would "reduce" it. The
+ * shaped move runs late by the taps' centroid, so the same spot of the wall is printed that much
+ * later: `endT` = centroid compares with the unshaped move on the same spot, and matches the
+ * corner simulation (`src/screens/ShaperScreen/corner-sim.ts`).
  */
 export const estimateShaperVals = (
   a: number[],

@@ -87,8 +87,8 @@ export const peaks = (mags: Float32Array, minShare = 0.25, sepHz = 8) => {
  * and the static gain from its height (a mode peaks at gain / 2ζ). Rough, but independent of the
  * ringing metric the shapers are fitted with.
  */
-export const modesFromSpectrum = (mags: Float32Array) =>
-  peaks(mags).map(({ hz }) => {
+export const modesFromSpectrum = (mags: Float32Array, minShare = 0.25) =>
+  peaks(mags, minShare).map(({ hz }) => {
     const i0 = Math.round(hz / ACTUAL_RESOLUTION);
     const half = mags[i0] / Math.SQRT2;
     const cross = (step: 1 | -1) => {

@@ -77,10 +77,10 @@ export const makeScorer = (magnitudes: Float32Array, options: FitOptions) => {
   const { freqsHz, psd } = spectrumInRange(magnitudes);
   const points = options.driftPoints ?? CUSTOM_SHAPER_DRIFT_POINTS;
   const score = (taps: Taps): Scored => {
-    // Measured at the first tap for every shaper (see estimateShaperVals): fair across lengths.
+    // Measured at the taps' centroid (see estimateShaperVals): fair across lengths.
     const ringing = ringingLeft(freqsHz, psd, taps, drift, {
       driftPoints: points,
-      endT: 0,
+      endT: 'centroid',
       dampingRatios: options.dampingRatios,
     });
     const maxAccel = suggestedMaxAccelFromTaps(taps, options.cornering);
