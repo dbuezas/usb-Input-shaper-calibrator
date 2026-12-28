@@ -15,11 +15,18 @@
 //   host -> app  { type: 'resonance-tester:accel-state', running, error }
 //   host -> app  { type: 'resonance-tester:accel-data', data }       Uint8Array, the bytes of the board
 //   app -> host  { type: 'resonance-tester:accel-stop' }
+// Once running, the host must keep sending data: after HOST_ACCELEROMETER_DATA_TIMEOUT_MS without
+// any, or when its window closes, the app shows an error and disconnects.
 import { useEffect } from 'react';
 import { useSetAtom } from 'jotai';
-import { FTM_FS_RANGE_HZ, HOST_ACCELEROMETER_TIMEOUT_MS } from '@/constants';
+import {
+  FTM_FS_RANGE_HZ,
+  HOST_ACCELEROMETER_DATA_TIMEOUT_MS,
+  HOST_ACCELEROMETER_TIMEOUT_MS,
+} from '@/constants';
+import { hostAtom, type HostInfo } from '@/host-atom';
 import type { SerialLikePort } from '@/screens/MeasureScreen/data-source';
-import { ftmFsAtom, hostAtom, type GcodeAxis, type HostInfo } from '@/screens/ShaperScreen/atoms';
+import { ftmFsAtom, type GcodeAxis } from '@/screens/ShaperScreen/atoms';
 import {
   ALL_SHAPER_TYPES,
   MARLIN_SHAPER_CODE,
@@ -88,9 +95,13 @@ export const createHostPort = (): SerialLikePort => {
   let onMessage: ((e: MessageEvent<unknown>) => void) | undefined;
   let controller: ReadableStreamDefaultController<Uint8Array>;
   let isOpen = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let watchdog: ReturnType<typeof setInterval> | undefined;
   const stopListening = () => {
     if (onMessage) window.removeEventListener('message', onMessage);
     onMessage = undefined;
+    clearTimeout(timer);
+    clearInterval(watchdog);
   };
   const readable = new ReadableStream<Uint8Array>({
     start: (c) => void (controller = c),
@@ -112,22 +123,31 @@ export const createHostPort = (): SerialLikePort => {
         return;
       }
       const fail = (message: string) => {
-        clearTimeout(timer);
         void close();
         reject(new Error(message)); // no effect once open
         controller.error(new Error(message));
       };
-      const timer = setTimeout(() => fail('No answer'), HOST_ACCELEROMETER_TIMEOUT_MS);
+      timer = setTimeout(() => fail('No answer'), HOST_ACCELEROMETER_TIMEOUT_MS);
+      let lastData = 0;
       onMessage = (e) => {
         if (e.source !== opener || typeof e.data !== 'object' || e.data === null) return;
         const { type, running, error, data } = e.data as Record<string, unknown>;
         if (type === 'resonance-tester:accel-data' && data instanceof Uint8Array) {
+          lastData = Date.now();
           controller.enqueue(data);
         } else if (type === 'resonance-tester:accel-state') {
-          if (running === true) {
+          if (running !== true) {
+            fail(typeof error === 'string' && error ? error : 'The accelerometer stopped');
+          } else if (!watchdog) {
             clearTimeout(timer);
+            lastData = Date.now();
+            watchdog = setInterval(() => {
+              if (opener.closed) fail('The window that opened this app was closed');
+              else if (Date.now() - lastData > HOST_ACCELEROMETER_DATA_TIMEOUT_MS)
+                fail('No data from the accelerometer');
+            }, 500);
             resolve();
-          } else fail(typeof error === 'string' && error ? error : 'The accelerometer stopped');
+          }
         }
       };
       window.addEventListener('message', onMessage);

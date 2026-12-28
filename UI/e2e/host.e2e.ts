@@ -69,11 +69,13 @@ const openWithAccelerometer = async (page: Page, error?: string) => {
   const popup = page.waitForEvent('popup');
   await page.evaluate(
     ({ url, error }) => {
-      const w = window as unknown as { stopped: boolean };
+      const w = window as unknown as { stopped: boolean; hang: () => void };
       const app = window.open(url)!;
       let timer: number | undefined;
       let n = 0;
       const send = (message: object) => app.postMessage(message, new URL(url).origin);
+      // Like a host that went down: no more data and no message about it.
+      w.hang = () => window.clearInterval(timer);
       const chunk = () => {
         const bytes = new Uint8Array(6 * 160);
         for (let i = 0; i < 160; i++, n++) {
@@ -135,4 +137,15 @@ test('shows why the accelerometer of the host failed', async ({ page }) => {
   const app = await openWithAccelerometer(page, 'The accelerometer sends no data');
   await expect(app.getByText('The accelerometer sends no data')).toBeVisible();
   await expect(app.getByRole('button', { name: 'Connect through OctoPrint' })).toBeVisible();
+});
+
+test('disconnects when the host stops sending data', async ({ page }) => {
+  const app = await openWithAccelerometer(page);
+  await expect(app.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+  await page.evaluate(() => (window as unknown as { hang: () => void }).hang());
+  await expect(app.getByText('No data from the accelerometer')).toBeVisible({ timeout: 10_000 });
+  await expect(app.getByRole('button', { name: 'Connect through OctoPrint' })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { stopped: boolean }).stopped))
+    .toBe(true);
 });

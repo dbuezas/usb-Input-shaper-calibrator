@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createStore } from 'jotai';
 import { SHAPER_2HEI_MIN_VTOL } from '@/constants';
-import { ftmFsAtom, hostAtom, selectedShaperParamsAtom, validShaperParams } from './atoms';
+import { hostAtom } from '@/host-atom';
+import { ftmFsAtom, selectedShaperParamsAtom, validShaperParams } from './atoms';
 import { ALL_SHAPER_TYPES, type ShaperParams } from './input-shaper';
 
 const zv: ShaperParams = { type: 'zv', fHz: 55, zeta: 0.1, vtol: 0.1 };

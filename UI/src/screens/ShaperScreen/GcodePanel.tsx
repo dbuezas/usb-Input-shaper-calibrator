@@ -3,7 +3,8 @@ import { useAtom, useAtomValue } from 'jotai';
 import { Button } from '@/components/ui/button';
 import { measureAxisAtom } from '../MeasureScreen/atoms';
 import { sendResultsToHost } from '@/host';
-import { axisShaperResultsAtom, ftmFsAtom, hostAtom, selectedShaperParamsAtom } from './atoms';
+import { hostAtom } from '@/host-atom';
+import { axisShaperResultsAtom, ftmFsAtom, selectedShaperParamsAtom } from './atoms';
 import { buildGcode } from './gcode';
 import { computeMarlinShaperTaps } from './input-shaper';
 

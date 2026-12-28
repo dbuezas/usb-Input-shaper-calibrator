@@ -19,6 +19,7 @@ import {
   type ShaperTaps,
 } from './input-shaper';
 import { spectrogramMaxHoldAtom } from '../MeasureScreen/atoms';
+import { hostAtom } from '@/host-atom';
 import { suggestedMaxAccelFromTaps } from './shaper-scores/klipper';
 import type { OptimisationResult } from './shaper-optimiser.worker';
 import { scoreCandidateFromTaps, type ShaperScoreMode } from './shaper-scores';
@@ -26,19 +27,6 @@ import { rankShapers, type Priority } from './simple-shaper';
 
 /** Marlin FTM_FS (trajectory sample rate, Hz) of the user's firmware build. */
 export const ftmFsAtom = atom(DEFAULT_FTM_FS_HZ);
-
-/** The page that opened this app to get the shapers (see `src/host.ts`), if any. */
-export type HostInfo = {
-  /** Shown on the "Send to ..." button. */
-  name: string;
-  /** Shapers in the printer's firmware. Undefined: not known, so all are offered. */
-  shapers?: InputShaperType[];
-  /** FTM_FS of the printer's firmware. */
-  ftmFs?: number;
-  /** The host can pass on the data of an accelerometer. */
-  accelerometer?: boolean;
-};
-export const hostAtom = atom<HostInfo>();
 
 export const availableShapersAtom = atom<readonly InputShaperType[]>(
   (get) => get(hostAtom)?.shapers ?? ALL_SHAPER_TYPES
