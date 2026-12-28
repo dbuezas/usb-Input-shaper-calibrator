@@ -63,17 +63,32 @@ export type SimpleCandidate = {
   meetsTarget: boolean;
 };
 
-// Klipper's remaining-vibration estimate, also with the resonance moved by ±drift.
-const ringingLeft = (freqsHz: number[], psd: number[], taps: ShaperTaps, drift: number) => {
+export type RingingOptions = {
+  /** Evenly spaced factors from 1 − drift to 1 + drift; 3 is −drift, 0, +drift. */
+  driftPoints?: number;
+  /** See `estimateShaperVals`. */
+  endT?: number;
+  dampingRatios?: readonly number[];
+};
+
+/** Klipper's remaining-vibration estimate, worst case with the resonance moved by up to ±drift. */
+export const ringingLeft = (
+  freqsHz: number[],
+  psd: number[],
+  taps: Pick<ShaperTaps, 'a' | 't'>,
+  drift: number,
+  { driftPoints = 3, endT, dampingRatios = TEST_DAMPING_RATIOS }: RingingOptions = {}
+) => {
   const threshold = Math.max(...psd) / SHAPER_VIBRATION_REDUCTION;
   let allSum = 0;
   for (const p of psd) allSum += Math.max(p - threshold, 0);
   if (allSum <= 0) return 0;
   let worst = 0;
-  for (const d of [1 - drift, 1, 1 + drift]) {
+  for (let k = 0; k < driftPoints; k++) {
+    const d = driftPoints > 1 ? 1 - drift + (2 * drift * k) / (driftPoints - 1) : 1;
     const shifted = freqsHz.map((f) => f * d);
-    for (const dr of TEST_DAMPING_RATIOS) {
-      const vals = estimateShaperVals(taps.a, taps.t, dr, shifted);
+    for (const dr of dampingRatios) {
+      const vals = estimateShaperVals(taps.a, taps.t, dr, shifted, endT);
       let remaining = 0;
       for (let i = 0; i < psd.length; i++) remaining += Math.max(vals[i] * psd[i] - threshold, 0);
       worst = Math.max(worst, remaining / allSum);
@@ -82,7 +97,7 @@ const ringingLeft = (freqsHz: number[], psd: number[], taps: ShaperTaps, drift: 
   return worst;
 };
 
-const spectrumInRange = (magnitudes: Float32Array) => {
+export const spectrumInRange = (magnitudes: Float32Array) => {
   const freqsHz: number[] = [];
   const psd: number[] = [];
   for (let i = 0; i < magnitudes.length; i++) {
@@ -96,11 +111,16 @@ const spectrumInRange = (magnitudes: Float32Array) => {
 };
 
 /** Every distinct shaper Marlin can run for this type (it rounds the tap spacing to FTM_FS). */
-const candidatesForType = (type: InputShaperType, ftmFs: number) => {
+export const candidatesForType = (
+  type: InputShaperType,
+  ftmFs: number,
+  zeta = SIMPLE_ZETA,
+  vtol = SIMPLE_VTOL
+) => {
   const [fMin, fMax] = shaperF0RangeHz(ftmFs);
   const byTaps = new Map<string, { params: ShaperParams; taps: ShaperTaps }>();
   for (let fHz = fMin; fHz <= fMax; fHz += F_STEP_HZ) {
-    const params = { type, fHz, zeta: SIMPLE_ZETA, vtol: SIMPLE_VTOL };
+    const params = { type, fHz, zeta, vtol };
     const taps = computeMarlinShaperTaps(params, ftmFs);
     const key = taps.t.join();
     // Keep the f0 closest to the effective notch, so the G-code says what Marlin really runs.

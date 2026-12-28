@@ -124,6 +124,17 @@ export const SHAPER_VTOL_RANGE: [number, number] = [0.0, 1];
 // 2HEI computes 0/0 (NaN gains) at vtol = 0 in Marlin, so keep a little above zero.
 export const SHAPER_2HEI_MIN_VTOL = 0.005;
 
+// Custom shaper (`src/screens/ShaperScreen/custom-shaper.ts`): as many taps as Marlin's largest
+// shaper (ZVDDD, 3HEI: ftm_shaping_ni_size = 5), and delays that fit the delay buffer it already
+// has for them (ftm_shaping_max_i = 4 * CALC_N1(0.5) in Marlin/src/module/ft_motion/shaping.h), so a
+// custom shaper would need no more RAM or CPU than those.
+export const CUSTOM_SHAPER_MAX_TAPS = 5;
+export const customShaperMaxDelaySamples = (ftmFs: number) =>
+  4 * Math.round((0.5 / FTM_MIN_SHAPE_FREQ_HZ / Math.sqrt(1 - 0.25 ** 2)) * ftmFs);
+// Points of the drift band the custom shaper is fitted on. More than Simple mode's 3, or the
+// optimiser puts notches exactly there and leaves ringing in between.
+export const CUSTOM_SHAPER_DRIFT_POINTS = 9;
+
 export const SEARCH_F_STEP_HZ = 0.5;
 export const SEARCH_ZETA_STEP = 0.01;
 export const SEARCH_VTOL_STEP = 0.05;
