@@ -21,17 +21,23 @@ export class SerialDataSource implements DataSource {
   private onData: (data: Int16Array) => void;
   private onFrequency: (freq: number, sampleRate: number) => void;
   private onStatus: (status: string) => void;
+  private onEnd: () => void;
+  private reading: Promise<void> | undefined;
 
+  /** `onEnd` is called once the port is closed again, however that happened (stop, a read error,
+   * the device going away), so it is the one place to learn that the connection is over. */
   constructor(
     port: SerialPort | SerialLikePort,
     onData: (data: Int16Array) => void,
     onFrequency: (freq: number, sampleRate: number) => void,
-    onStatus: (status: string) => void
+    onStatus: (status: string) => void,
+    onEnd: () => void
   ) {
     this.port = port;
     this.onData = onData;
     this.onFrequency = onFrequency;
     this.onStatus = onStatus;
+    this.onEnd = onEnd;
 
     // Set up worker message listener
     serialChannel.addEventListener('message', (e: MessageEvent<RawDataMessage>) => {
@@ -49,18 +55,20 @@ export class SerialDataSource implements DataSource {
 
       this.onStatus('Connected');
 
-      this.reader = this.port.readable?.getReader();
-      if (!this.reader) {
+      const reader = this.port.readable?.getReader();
+      if (!reader) {
         this.onStatus('Failed to get reader');
+        await this.port.close();
         return false;
       }
+      this.reader = reader;
 
       const startReading = async () => {
         try {
           let buffer_i = 0;
           const buffer = new Uint8Array(BATCH_SIZE);
-          while (this.reader) {
-            const { done, value } = await this.reader.read();
+          for (;;) {
+            const { done, value } = await reader.read();
             if (done) break;
             for (let i = 0; i < value.length; i++) {
               buffer[buffer_i++] = value[i];
@@ -72,31 +80,30 @@ export class SerialDataSource implements DataSource {
           }
         } catch (error) {
           console.error('Read error:', error);
-          this.onStatus('Read error');
+          this.onStatus(error instanceof Error ? error.message : 'Read error');
         } finally {
-          this.reader?.releaseLock();
+          reader.releaseLock();
+          this.reader = undefined;
+          await this.port.close().catch((error: unknown) => console.error('Close error:', error));
+          this.onEnd();
         }
       };
 
-      void startReading();
+      this.reading = startReading();
       return true;
     } catch (error) {
       console.error('Connection error:', error);
-      this.onStatus('Connection failed');
+      this.onStatus(error instanceof Error ? error.message : 'Connection failed');
       return false;
     }
   }
 
+  /** Ends the read loop, which closes the port. Does nothing if it already ended. */
   async stop(): Promise<void> {
-    try {
-      await this.reader?.cancel();
-      this.reader?.releaseLock();
-      this.reader = undefined;
-      await this.port.close();
-      this.onStatus('Disconnected');
-    } catch (error) {
-      console.error('Disconnect error:', error);
-    }
+    if (!this.reader) return;
+    await this.reader.cancel().catch((error: unknown) => console.error('Cancel error:', error));
+    await this.reading;
+    this.onStatus('Disconnected');
   }
 
   setSelectedAxis(axis: 'x' | 'y' | 'z'): void {

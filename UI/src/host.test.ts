@@ -23,6 +23,7 @@ describe('parseHostInfo', () => {
         name: 'OctoPrint',
         shapers: undefined,
         ftmFs: undefined,
+        accelerometer: false,
       });
   });
 
