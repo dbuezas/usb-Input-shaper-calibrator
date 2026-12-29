@@ -6,8 +6,8 @@ import { spectrogramMaxHoldAtom } from '../MeasureScreen/atoms';
 import { SHAPER_COLORS } from './shaper-colors';
 import {
   analysisRangeAtom,
+  currentHistoryAtom,
   historyModeAtom,
-  optimisationHistoryAtom,
   shaperResponseAtom,
   shapedSpectrumAtom,
   shaperParamsAtom,
@@ -18,6 +18,7 @@ import {
   selectedParamsStatsAtom,
 } from './atoms';
 import type { OptimisationResult } from './shaper-optimiser.worker';
+import { SCORE_DISPLAY } from './shaper-scores';
 import { useMeasure } from '@uidotdev/usehooks';
 import { ExplainTooltip } from '@/components/ExplainTooltip';
 
@@ -25,11 +26,12 @@ const historyPointsAtom = atom((get) => {
   const { type } = get(shaperParamsAtom);
   const historyMode = get(historyModeAtom);
   type HistoryPoint = ScatterPoint<OptimisationResult>;
-  const historyPoints = get(optimisationHistoryAtom)
+  const display = SCORE_DISPLAY[get(shaperScoreModeAtom)];
+  const historyPoints = get(currentHistoryAtom)
     .map(
       (h): HistoryPoint => ({
         x: historyMode === 'centroid_ms' ? h.delay * 1000 : h.maxAccel,
-        y: h.score,
+        y: display.plot(h.score),
         color: SHAPER_COLORS[h.params.type],
         strokeColor: type === h.params.type ? 'black' : '',
         strokeWidth: type === h.params.type ? 0.5 : 0,
@@ -46,12 +48,13 @@ const historyPointsAtom = atom((get) => {
 const allPointsAtom = atom((get) => {
   const historyPoints = get(historyPointsAtom);
   const historyMode = get(historyModeAtom);
+  const display = SCORE_DISPLAY[get(shaperScoreModeAtom)];
   const finalStats = get(selectedParamsStatsAtom);
   const shaperParams = get(shaperParamsAtom);
 
   const currentPoint = {
     x: historyMode === 'centroid_ms' ? finalStats.delay * 1000 : finalStats.maxAccel,
-    y: finalStats.score,
+    y: display.plot(finalStats.score),
     color: 'rgba(255, 255, 255, 1)',
     radius: 6,
     strokeColor: 'rgba(0, 0, 0, 0.9)',
@@ -69,7 +72,7 @@ const allPointsAtom = atom((get) => {
   if (previewStats && previewParams) {
     all.push({
       x: historyMode === 'centroid_ms' ? previewStats.delay * 1000 : previewStats.maxAccel,
-      y: previewStats.score,
+      y: display.plot(previewStats.score),
       color: 'rgba(255, 255, 255, .5)',
       radius: 6,
       strokeColor: 'rgba(0, 0, 0, 0.9)',
@@ -191,7 +194,7 @@ const HistoryPlot = () => {
         xLabel={
           historyMode === 'centroid_ms' ? 'Delay centroid (ms)' : 'Suggested max accel (mm/s²)'
         }
-        yLabel={scoreMode === 'klipper' ? 'Score (Klipper)' : 'Score (variation)'}
+        yLabel={SCORE_DISPLAY[scoreMode].label}
         hoverMode="x"
         onPointClick={(p) => {
           if (!p.meta) return;
@@ -215,7 +218,7 @@ const HistoryPlot = () => {
             lines: [
               `Max accel: ${meta.maxAccel.toFixed(0)} mm/s²`,
               `Delay: ${(meta.delay * 1000).toFixed(2)} ms`,
-              `Score: ${meta.score.toFixed(9)}`,
+              `Score: ${SCORE_DISPLAY[scoreMode].format(meta.score)}`,
             ],
           };
         }}
@@ -226,12 +229,15 @@ const HistoryPlot = () => {
 
 const CurrentScore = () => {
   const shaperStats = useAtomValue(shaperStatsAtom);
+  const scoreMode = useAtomValue(shaperScoreModeAtom);
 
   return (
     <div className="grid grid-cols-3 gap-3">
       <div className="border-border rounded-lg border p-3">
         <div className="text-muted-foreground text-sm">Score</div>
-        <div className="mt-1 font-mono text-sm tabular-nums">{shaperStats.score.toFixed(9)}</div>
+        <div className="mt-1 font-mono text-sm tabular-nums" data-testid="current-score">
+          {SCORE_DISPLAY[scoreMode].format(shaperStats.score)}
+        </div>
       </div>
 
       <div className="border-border rounded-lg border p-3">

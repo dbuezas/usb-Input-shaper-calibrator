@@ -93,14 +93,23 @@ const estimateRemainingVibrations = (
 export const TEST_DAMPING_RATIOS = [0.075, 0.1, 0.15] as const;
 export const SHAPER_VIBRATION_REDUCTION = 20;
 
+/**
+ * Vibration left by the shaper at each frequency, as a fraction of an unshaped move, measured
+ * `endT` after the first tap. Klipper measures at the last tap (the default), which counts the
+ * natural decay during the shaper as reduction: a zero-gain tap at the end would "reduce" it. The
+ * shaped move runs late by the taps' centroid, so the same spot of the wall is printed that much
+ * later: `endT` = centroid compares with the unshaped move on the same spot, and matches the
+ * corner simulation (`src/screens/ShaperScreen/corner-sim.ts`).
+ */
 export const estimateShaperVals = (
   a: number[],
   t: number[],
   testDampingRatio: number,
-  freqsHz: number[]
+  freqsHz: number[],
+  endT = t.length ? (t[t.length - 1] ?? 0) : 0
 ) => {
   const invD = 1 / a.reduce((s, v) => s + v, 0);
-  const lastT = t.length ? (t[t.length - 1] ?? 0) : 0;
+  const lastT = endT;
   const out = new Array<number>(freqsHz.length);
 
   for (let i = 0; i < freqsHz.length; i++) {
@@ -150,7 +159,7 @@ export const klipperSmoothing = (
 };
 
 export const suggestedMaxAccelFromTaps = (
-  taps: ShaperTaps,
+  taps: Pick<ShaperTaps, 'a' | 't'>,
   cornering: CorneringSettings,
   targetSmoothing = 0.12
 ) => {
@@ -179,6 +188,8 @@ export const scvEquivalentAtAccel = ({ model, value }: CorneringSettings, accel:
   }
 };
 
+const MAX_BISECT = 1e9;
+
 const bisectMaxTrue = (predicate: (x: number) => boolean) => {
   let left = 1;
   let right = 1;
@@ -191,10 +202,12 @@ const bisectMaxTrue = (predicate: (x: number) => boolean) => {
   }
 
   if (right === left) {
-    while (predicate(right)) right *= 2;
+    // A shaper that never rounds the corner (one tap) holds at any accel: no limit.
+    while (predicate(right)) if ((right *= 2) > MAX_BISECT) return Number.POSITIVE_INFINITY;
   }
 
-  while (right - left > 1e-8) {
+  // Also relative: at huge accels (a nearly unshaped move) a double cannot get within 1e-8.
+  while (right - left > Math.max(1e-8, right * 1e-12)) {
     const middle = (left + right) * 0.5;
     if (predicate(middle)) left = middle;
     else right = middle;

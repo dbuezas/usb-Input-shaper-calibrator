@@ -10,6 +10,8 @@ import {
   SHAPER_VTOL_RANGE,
   SHAPER_ZETA_RANGE,
   FREQUENCY_SLIDER_RANGE_HZ,
+  REMAINING_VIBRATION_DRIFT,
+  REMAINING_VIBRATION_TARGET,
 } from '@/constants';
 import { Slider } from '@/components/ui/slider';
 import { Button } from '@/components/ui/button';
@@ -57,17 +59,18 @@ export default function ShaperSideBar() {
     title: 'Score mode',
     accurate: (
       <>
-        Choose what <b>Auto tune</b> try to minimize.
+        What <b>Find best</b> minimizes and the plot shows.
       </>
     ),
     intuition: (
       <>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
-            <b>Variation</b>: minimize “roughness” of the shaped spectrum (total variation).
+            <b>Remaining vibration</b>: how much ringing is left. The plot shows it against max
+            accel, so you pick the trade-off.
           </li>
           <li>
-            <b>Klipper-like</b>: tradeoff between remaining vibration and smoothing.
+            <b>Klipper</b>: Klipper’s score, which folds ringing and smoothing into one number.
           </li>
         </ul>
       </>
@@ -105,8 +108,10 @@ export default function ShaperSideBar() {
     title: 'Find best',
     accurate: (
       <>
-        Brute-force searches shaper type + frequency + damping (+ tolerance for EI/HEI) to minimize
-        the score.
+        Brute-force searches shaper type + frequency + damping (+ tolerance for EI/HEI). It keeps
+        the shapers with the lowest score for their max accel (or delay), and the type buttons jump
+        to the best one: the lowest Klipper score, or the highest max accel with at most{' '}
+        {REMAINING_VIBRATION_TARGET * 100} % remaining vibration.
       </>
     ),
     intuition: (
@@ -116,26 +121,33 @@ export default function ShaperSideBar() {
     ),
   };
 
-  const scoreModeKlipper = {
-    title: 'Klipper score mode',
+  const scoreModeRemaining = {
+    title: 'Remaining vibration',
     accurate: (
       <>
-        Minimizes a Klipper-like tradeoff between remaining vibration and smoothing (corner
-        rounding). Lower is better.
+        Klipper’s estimate of the vibration left, as a share of an unshaped move, worst case when
+        the resonance moves by up to ±{REMAINING_VIBRATION_DRIFT * 100} %. Measured at the taps’
+        centroid, where the shaped move prints the same spot of the wall (Klipper measures at the
+        last tap). Lower is better.
       </>
     ),
-    intuition: <>Good default for general “less ringing without too much blur”.</>,
+    intuition: (
+      <>
+        10 % means a tenth of the ringing is left. Pick a point on the plot: further right prints
+        faster corners, lower rings less.
+      </>
+    ),
   };
 
-  const scoreModeVariation = {
-    title: 'Variation score mode',
+  const scoreModeKlipper = {
+    title: 'Klipper score',
     accurate: (
       <>
-        Minimizes the total variation of the <b>shaped</b> spectrum:
-        <div className="mt-2 font-mono">Σ (y[i] - y[i-10])^2</div>
+        Klipper’s score, as Klipper computes it: smoothing × (v<sup>1.5</sup> + 0.2·v + 0.01), where
+        v is the remaining vibration at the last tap. Lower is better.
       </>
     ),
-    intuition: <>Use this when you want a smoother shaped spectrum (fewer sharp wiggles).</>,
+    intuition: <>To compare with what Klipper would pick.</>,
   };
 
   const f0Info = {
@@ -333,6 +345,21 @@ export default function ShaperSideBar() {
 
           <div className="border-border grid w-full grid-cols-2 gap-1 rounded-md border p-1">
             <ExplainTooltip
+              title={scoreModeRemaining.title}
+              accurate={scoreModeRemaining.accurate}
+              intuition={scoreModeRemaining.intuition}
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant={scoreMode === 'remaining_vibration' ? 'secondary' : 'ghost'}
+                className="h-8 w-full"
+                onClick={() => setScoreMode('remaining_vibration')}
+              >
+                Remaining vibration
+              </Button>
+            </ExplainTooltip>
+            <ExplainTooltip
               title={scoreModeKlipper.title}
               accurate={scoreModeKlipper.accurate}
               intuition={scoreModeKlipper.intuition}
@@ -344,22 +371,7 @@ export default function ShaperSideBar() {
                 className="h-8 w-full"
                 onClick={() => setScoreMode('klipper')}
               >
-                Klipper-like
-              </Button>
-            </ExplainTooltip>
-            <ExplainTooltip
-              title={scoreModeVariation.title}
-              accurate={scoreModeVariation.accurate}
-              intuition={scoreModeVariation.intuition}
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant={scoreMode === 'variation' ? 'secondary' : 'ghost'}
-                className="h-8 w-full"
-                onClick={() => setScoreMode('variation')}
-              >
-                Variation
+                Klipper
               </Button>
             </ExplainTooltip>
           </div>

@@ -16,17 +16,8 @@ import {
   historyModeAtom,
   ftmFsAtom,
   availableShapersAtom,
+  bestByTypeAtom,
 } from './atoms';
-
-const computeBestByType = (results: readonly OptimisationResult[]) => {
-  const out: Partial<Record<string, OptimisationResult>> = {};
-  for (const r of results) {
-    const key = r.params.type;
-    const prev = out[key];
-    if (!prev || r.score < prev.score) out[key] = r;
-  }
-  return out;
-};
 
 const chunkRoundRobin = <T>(items: readonly T[], length: number): T[][] => {
   const out: T[][] = Array.from({ length }, () => []);
@@ -48,7 +39,7 @@ export default function useOptimisers() {
     iterationsDone: number;
     iterationsTotal: number;
   } | null>(null);
-  const [bestByType, setBestByType] = useState(() => computeBestByType([]));
+  const bestByType = useAtomValue(bestByTypeAtom);
   const setOptimisationHistory = useSetAtom(optimisationHistoryAtom);
   const workersRef = useRef<Set<Worker>>(new Set());
 
@@ -104,7 +95,6 @@ export default function useOptimisers() {
               });
               const finalHistory = Array.from(perWorkerHistory.values()).flat();
               setOptimisationHistory(finalHistory);
-              setBestByType(computeBestByType(finalHistory));
 
               return;
             }
@@ -136,9 +126,6 @@ export default function useOptimisers() {
     });
 
     await completion;
-
-    const finalHistory = Array.from(perWorkerHistory.values()).flat();
-    setBestByType(computeBestByType(finalHistory));
     setOptimiseProgress(null);
   };
 

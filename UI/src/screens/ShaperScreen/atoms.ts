@@ -22,7 +22,7 @@ import { spectrogramMaxHoldAtom } from '../MeasureScreen/atoms';
 import { hostAtom } from '@/host-atom';
 import { suggestedMaxAccelFromTaps } from './shaper-scores/klipper';
 import type { OptimisationResult } from './shaper-optimiser.worker';
-import { scoreCandidateFromTaps, type ShaperScoreMode } from './shaper-scores';
+import { pickBest, scoreCandidateFromTaps, type ShaperScoreMode } from './shaper-scores';
 import { rankShapers, type Priority } from './simple-shaper';
 
 /** Marlin FTM_FS (trajectory sample rate, Hz) of the user's firmware build. */
@@ -90,7 +90,7 @@ export const shaperParamsAtom = atom(
     set(selectedShaperParamsAtom, value)
 );
 
-export const shaperScoreModeAtom = atom<ShaperScoreMode>('klipper');
+export const shaperScoreModeAtom = atom<ShaperScoreMode>('remaining_vibration');
 
 // Marlin's default: CLASSIC_JERK off, JUNCTION_DEVIATION_MM 0.013 (Configuration.h).
 export const corneringSettingsAtom = atom<CorneringSettings>({
@@ -150,6 +150,22 @@ export type HistoryMode = 'centroid_ms' | 'suggested_max_accel';
 export const historyModeAtom = atom<HistoryMode>('suggested_max_accel');
 
 export const optimisationHistoryAtom = atom<OptimisationResult[]>([]);
+
+/** The history made with the current score mode (scores of another mode are on another scale). */
+export const currentHistoryAtom = atom((get) => {
+  const scoreMode = get(shaperScoreModeAtom);
+  return get(optimisationHistoryAtom).filter((h) => h.scoreMode === scoreMode);
+});
+
+/** The shaper the type buttons jump to, for each type the optimiser ran. */
+export const bestByTypeAtom = atom((get) => {
+  const scoreMode = get(shaperScoreModeAtom);
+  const byType: Partial<Record<string, OptimisationResult[]>> = {};
+  for (const h of get(currentHistoryAtom)) (byType[h.params.type] ??= []).push(h);
+  const out: Partial<Record<string, OptimisationResult>> = {};
+  for (const [type, results] of Object.entries(byType)) out[type] = pickBest(results!, scoreMode);
+  return out;
+});
 
 export const analysisRangeAtom = atom(FREQUENCY_SLIDER_RANGE_HZ);
 
