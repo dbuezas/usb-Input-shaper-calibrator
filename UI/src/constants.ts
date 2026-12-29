@@ -103,6 +103,12 @@ export const SIMULATION_AMPLITUDE = 1000;
 // even if they result in very high suggested max accel.
 export const MIN_RESONANCE_REDUCTION_AT_SPECTROGRAM_PEAK = 0.5;
 
+// Remaining vibration score (src/screens/ShaperScreen/shaper-scores/remaining-vibration.ts): the
+// worst case when the resonance moves by up to ±this share, as in Simple mode's middle priority.
+export const REMAINING_VIBRATION_DRIFT = 0.1;
+// The type buttons pick the highest max accel that leaves at most this much ringing.
+export const REMAINING_VIBRATION_TARGET = 0.1;
+
 // These constants define the min/max shown in the ShaperScreen sliders.
 // Keep the optimiser bounds in sync by importing these in the worker.
 

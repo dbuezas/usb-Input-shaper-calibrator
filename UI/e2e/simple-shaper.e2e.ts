@@ -55,5 +55,13 @@ test('simple shaper mode recommends a shaper and gives G-code', async ({ page })
   // Advanced shows the full optimiser again.
   await page.getByRole('button', { name: 'Advanced' }).click();
   await expect(page.getByRole('button', { name: 'Full auto tune all shapers' })).toBeVisible();
+
+  // Remaining vibration is the default score, in %; Klipper's is the other one.
+  const score = page.getByTestId('current-score');
+  await expect(score).toHaveText(/^\d+\.\d %$/);
+  await expect(page.getByText('Remaining vibration (%)')).toBeVisible();
+  await page.getByRole('button', { name: 'Klipper', exact: true }).click();
+  await expect(score).toHaveText(/^\d+\.\d{9}$/);
+  await expect(page.getByText('Score (Klipper)')).toBeVisible();
   expect(errors).toEqual([]);
 });

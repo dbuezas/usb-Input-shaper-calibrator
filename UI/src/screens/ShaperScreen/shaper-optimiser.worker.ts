@@ -22,10 +22,11 @@ import {
 } from '@/constants';
 
 import { suggestedMaxAccelFromTaps } from './shaper-scores/klipper';
-import { scoreCandidateFromTaps, type ShaperScoreMode } from './shaper-scores';
+import { makeShaperScorer, type ShaperScoreMode } from './shaper-scores';
 
 export type OptimisationResult = {
   params: ShaperParams;
+  scoreMode: ShaperScoreMode;
   score: number;
   delay: number;
   maxAccel: number;
@@ -170,6 +171,7 @@ const bruteForce = (msg: WorkerStartMessage) => {
 
   shuffle(candidates);
   const peakHz = peakFromSeries(magnitudes, FREQUENCY_SLIDER_RANGE_HZ);
+  const score = makeShaperScorer(magnitudes, scoreMode, msg.cornering, scoreRangeHz);
 
   // Evaluate in that order
   for (const params of candidates) {
@@ -179,9 +181,10 @@ const bruteForce = (msg: WorkerStartMessage) => {
     if (peakResponse < MIN_RESONANCE_REDUCTION_AT_SPECTROGRAM_PEAK) {
       const current = {
         params,
+        scoreMode,
         delay: computeDelayCentroidSecondsFromTaps(taps),
         maxAccel: suggestedMaxAccelFromTaps(taps, msg.cornering, 0.12),
-        score: scoreCandidateFromTaps(magnitudes, taps, scoreMode, msg.cornering, scoreRangeHz),
+        score: score(taps),
       };
 
       const frontier = (frontierByType[params.type] ??= []);
